@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: cricket-chatbot-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  chatbot:
+    build: .
+    container_name: cricket-chatbot-app
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - API_USERNAME=${API_USERNAME:-admin}
+      - API_PASSWORD=${API_PASSWORD:-password123}
+      - API_KEY=${API_KEY:-cricket-secret-key-123}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - ./faiss_index:/app/faiss_index
+      - ./data:/app/data
+      - ./templates:/app/templates
+      - ./static:/app/static
+    restart: unless-stopped
+    command: >
+      sh -c "
+        echo 'Waiting for Ollama to be ready...' &&
+        sleep 10 &&
+        ollama pull tinyllama || true &&
+        uv run uvicorn main:app --host 0.0.0.0 --port 8000
+      "
+
+volumes:
+  ollama_data:
+
+
